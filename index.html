@@ -75,6 +75,11 @@
       padding: 18px; font-size: 20px; line-height: 1.4; font-weight: 500; min-height: 120px;
       display: flex; align-items: center; margin-bottom: 14px;
     }
+    .legend-box {
+      display: none; background: #121215; border-left: 4px solid var(--gold);
+      border-radius: 12px; padding: 18px; font-size: 16px; line-height: 1.5;
+      color: #e6e6ee; margin-bottom: 14px;
+    }
     .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .actions.single { grid-template-columns: 1fr; }
     .act-btn {
@@ -82,11 +87,21 @@
     }
     .btn-next { background: var(--gold); color: #121214; }
     .btn-legend { background: #2a2a33; color: var(--text); }
-    .legend-box {
-      display: none; margin-top: 12px; padding: 14px; background: #222229;
-      border-radius: 12px; font-size: 14px; line-height: 1.5; color: #d8d8e0;
+    .btn-legend.active { background: var(--accent); color: #fff; }
+
+    /* Режим открытой легенды */
+    .sheet.legend-mode .formats,
+    .sheet.legend-mode .toast-box,
+    .sheet.legend-mode .btn-next {
+      display: none;
     }
-    .legend-box.show { display: block; }
+    .sheet.legend-mode .actions {
+      grid-template-columns: 1fr;
+    }
+    .sheet.legend-mode .legend-box {
+      display: block;
+    }
+
     .status { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 40px 0; font-size: 14px; }
   </style>
 </head>
@@ -100,7 +115,7 @@
 <div class="grid" id="grid"><div class="status">Загружаем базу тостов...</div></div>
 
 <div class="modal" id="modal" onclick="if(event.target===this) closeModal()">
-  <div class="sheet">
+  <div class="sheet" id="sheet">
     <div class="sheet-head">
       <h2 class="sheet-title" id="mTitle"></h2>
       <button class="close-btn" onclick="closeModal()">✕</button>
@@ -112,11 +127,11 @@
       <button class="fmt-btn" data-fmt="karaoke" onclick="selectFormat('karaoke')">🎤 Караоке</button>
     </div>
     <div class="toast-box" id="toastText"></div>
+    <div class="legend-box" id="legendBox"></div>
     <div class="actions" id="actions">
-      <button class="act-btn btn-next" onclick="nextToast()">🔄 Другой тост</button>
+      <button class="act-btn btn-next" id="btnNext" onclick="nextToast()">🔄 Другой тост</button>
       <button class="act-btn btn-legend" id="btnLegend" onclick="toggleLegend()">📖 Легенда</button>
     </div>
-    <div class="legend-box" id="legendBox"></div>
   </div>
 </div>
 
@@ -173,6 +188,13 @@
     `).join('') || '<div class="status">Ничего не найдено</div>';
   }
 
+  function setLegendMode(open) {
+    const sheet = document.getElementById('sheet');
+    const btnLegend = document.getElementById('btnLegend');
+    sheet.classList.toggle('legend-mode', open);
+    btnLegend.classList.toggle('active', open);
+  }
+
   function openItem(idx) {
     currentItem = allItems[idx];
     if (!currentItem) return;
@@ -184,7 +206,7 @@
     const legendBox = document.getElementById('legendBox');
 
     legendBox.textContent = legend;
-    legendBox.classList.remove('show');
+    setLegendMode(false);
 
     if (legend) {
       btnLegend.style.display = '';
@@ -219,10 +241,13 @@
   }
 
   function toggleLegend() {
-    document.getElementById('legendBox').classList.toggle('show');
+    if (!currentItem || !(currentItem.legend || '').trim()) return;
+    const isOpen = document.getElementById('sheet').classList.contains('legend-mode');
+    setLegendMode(!isOpen);
   }
 
   function closeModal() {
+    setLegendMode(false);
     document.getElementById('modal').classList.remove('open');
   }
 
