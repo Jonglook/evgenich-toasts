@@ -36,12 +36,16 @@
     @media (min-width: 960px) { .grid { grid-template-columns: repeat(4, 1fr); } }
     .item-btn {
       background: var(--card); border: 1px solid #2a2a32; border-radius: var(--radius);
-      padding: 15px 14px; text-align: left; color: var(--text); cursor: pointer;
-      display: flex; align-items: center; min-height: 60px; transition: background 0.15s, border-color 0.15s;
+      padding: 15px 12px; text-align: center; color: var(--cat-color, var(--text)); cursor: pointer;
+      display: flex; align-items: center; justify-content: center; min-height: 62px;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
     }
     .item-btn:hover { background: var(--card-hover); border-color: #3a3a45; }
     .item-btn:active { background: var(--card-hover); transform: scale(0.98); }
-    .item-name { font-size: 15px; font-weight: 700; line-height: 1.25; }
+    .item-name {
+      font-size: 13.5px; font-weight: 800; line-height: 1.3; letter-spacing: 0.3px;
+      text-transform: uppercase; color: var(--cat-color, var(--text)); word-break: break-word;
+    }
 
     /* Модальное окно тоста */
     .modal {
@@ -57,11 +61,52 @@
     .sheet-head {
       display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 10px;
     }
-    .sheet-title { font-size: 20px; font-weight: 800; color: var(--gold); margin: 0; }
+    .sheet.has-photo .sheet-head {
+      position: relative;
+      justify-content: center;
+      padding: 0 40px;
+    }
+    .sheet-title {
+      font-size: 19px; font-weight: 800; letter-spacing: 0.4px;
+      text-transform: uppercase; color: var(--cat-color, var(--gold)); margin: 0; line-height: 1.25;
+    }
+    .sheet.has-photo .sheet-title {
+      text-align: center;
+    }
     .close-btn {
       background: #2c2c34; border: none; color: #fff; width: 34px; height: 34px; flex-shrink: 0;
       border-radius: 50%; font-size: 18px; cursor: pointer;
     }
+    .sheet.has-photo .close-btn {
+      position: absolute;
+      right: 0;
+      top: 50%;
+      transform: translateY(-50%);
+    }
+
+    /* Фото настойки (показывается только если есть и успешно загрузилось) */
+    .photo-wrap {
+      display: none;
+      margin-bottom: 14px;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #121215;
+      border: 1px solid #2c2c35;
+    }
+    .sheet.has-photo .photo-wrap {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .photo-img {
+      display: block;
+      max-width: 100%;
+      max-height: 230px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+    }
+
     .formats {
       display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px;
     }
@@ -71,12 +116,12 @@
     }
     .fmt-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
     .toast-box {
-      background: #121215; border-left: 4px solid var(--gold); border-radius: 12px;
+      background: #121215; border-left: 4px solid var(--cat-color, var(--gold)); border-radius: 12px;
       padding: 18px; font-size: 20px; line-height: 1.4; font-weight: 500; min-height: 120px;
       display: flex; align-items: center; margin-bottom: 14px;
     }
     .legend-box {
-      display: none; background: #121215; border-left: 4px solid var(--gold);
+      display: none; background: #121215; border-left: 4px solid var(--cat-color, var(--gold));
       border-radius: 12px; padding: 18px; font-size: 16px; line-height: 1.5;
       color: #e6e6ee; margin-bottom: 14px;
     }
@@ -89,7 +134,7 @@
     .btn-legend { background: #2a2a33; color: var(--text); }
     .btn-legend.active { background: var(--accent); color: #fff; }
 
-    /* Режим открытой легенды */
+    /* Режим открытой легенды (фото остаётся видимым, если оно есть) */
     .sheet.legend-mode .formats,
     .sheet.legend-mode .toast-box,
     .sheet.legend-mode .btn-next {
@@ -120,6 +165,9 @@
       <h2 class="sheet-title" id="mTitle"></h2>
       <button class="close-btn" onclick="closeModal()">✕</button>
     </div>
+    <div class="photo-wrap" id="photoWrap">
+      <img class="photo-img" id="mPhoto" alt="">
+    </div>
     <div class="formats" id="formats">
       <button class="fmt-btn active" data-fmt="retro" onclick="selectFormat('retro')">📼 90-е</button>
       <button class="fmt-btn" data-fmt="bold" onclick="selectFormat('bold')">🔥 Дерзкий</button>
@@ -137,7 +185,16 @@
 
 <script>
   const API_URL = 'https://script.google.com/macros/s/AKfycbx2QzS5B7XZmx49zkJu9CyhiFMkeK3g_d3MuLalyCoUJ2lS6bsKbGFVkQBYqu-XA6Gl/exec';
-  const CACHE_KEY = 'evg_toasts_cache_v2';
+  const CACHE_KEY = 'evg_toasts_cache_v3';
+
+  const CATEGORY_COLORS = {
+    'ЯГОДНЫЕ': '#ff5c8a',
+    'ФРУКТОВЫЕ': '#ffb020',
+    'ФИРМЕННЫЕ': '#f5d061',
+    'ДЕСЕРТНЫЕ': '#e879f9',
+    'СОВЕТСКИЕ': '#4ade80',
+    'СЕТЫ': '#38bdf8'
+  };
 
   let allItems = [];
   let currentItem = null;
@@ -150,6 +207,17 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  function getCategoryColor(category) {
+    const key = String(category || '').trim().toUpperCase();
+    return CATEGORY_COLORS[key] || CATEGORY_COLORS['СЕТЫ'];
+  }
+
+  function formatTitle(item) {
+    const upper = String(item.name || '').trim().toUpperCase();
+    const em = String(item.emoji || '').trim();
+    return em ? `${em} ${upper} ${em}` : upper;
   }
 
   async function loadData() {
@@ -181,11 +249,14 @@
       .map((item, idx) => ({ item, idx }))
       .filter(({ item }) => !q || item.name.toLowerCase().includes(q));
 
-    document.getElementById('grid').innerHTML = filtered.map(({ item, idx }) => `
-      <button class="item-btn" onclick="openItem(${idx})">
-        <div class="item-name">${escapeHtml(item.name)}</div>
-      </button>
-    `).join('') || '<div class="status">Ничего не найдено</div>';
+    document.getElementById('grid').innerHTML = filtered.map(({ item, idx }) => {
+      const color = getCategoryColor(item.category);
+      return `
+        <button class="item-btn" style="--cat-color: ${color};" onclick="openItem(${idx})">
+          <div class="item-name">${escapeHtml(formatTitle(item))}</div>
+        </button>
+      `;
+    }).join('') || '<div class="status">Ничего не найдено</div>';
   }
 
   function setLegendMode(open) {
@@ -195,10 +266,46 @@
     btnLegend.classList.toggle('active', open);
   }
 
+  function applyPhoto(photoUrl, title) {
+    const sheet = document.getElementById('sheet');
+    const img = document.getElementById('mPhoto');
+    const url = String(photoUrl || '').trim();
+
+    // По умолчанию скрыто — при отсутствии фото или ошибке загрузки сохраняется прежний компактный формат
+    sheet.classList.remove('has-photo');
+    img.onload = null;
+    img.onerror = null;
+    img.removeAttribute('src');
+    img.alt = '';
+
+    if (!url) return;
+
+    img.onload = () => {
+      if (currentItem && String(currentItem.photo || '').trim() === url) {
+        sheet.classList.add('has-photo');
+      }
+    };
+    img.onerror = () => {
+      sheet.classList.remove('has-photo');
+      img.removeAttribute('src');
+    };
+    img.alt = title;
+    img.src = url;
+    if (img.complete && img.naturalWidth > 0) {
+      sheet.classList.add('has-photo');
+    }
+  }
+
   function openItem(idx) {
     currentItem = allItems[idx];
     if (!currentItem) return;
-    document.getElementById('mTitle').textContent = currentItem.name;
+
+    const sheet = document.getElementById('sheet');
+    const title = formatTitle(currentItem);
+    sheet.style.setProperty('--cat-color', getCategoryColor(currentItem.category));
+    document.getElementById('mTitle').textContent = title;
+
+    applyPhoto(currentItem.photo, currentItem.name);
 
     const legend = (currentItem.legend || '').trim();
     const btnLegend = document.getElementById('btnLegend');
