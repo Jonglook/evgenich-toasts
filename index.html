@@ -88,23 +88,25 @@
     .photo-wrap {
       display: none;
       margin-bottom: 14px;
-      border-radius: 14px;
-      overflow: hidden;
-      background: #121215;
-      border: 1px solid #2c2c35;
     }
     .sheet.has-photo .photo-wrap {
       display: flex;
       justify-content: center;
-      align-items: center;
     }
     .photo-img {
       display: block;
       max-width: 100%;
-      max-height: 230px;
+      max-height: 240px;
       width: auto;
       height: auto;
       object-fit: contain;
+      border-radius: 14px;
+      border: 1px solid #2c2c35;
+    }
+    @media (min-width: 600px) {
+      .photo-img {
+        max-height: 290px;
+      }
     }
 
     .formats {
@@ -166,7 +168,7 @@
       <button class="close-btn" onclick="closeModal()">✕</button>
     </div>
     <div class="photo-wrap" id="photoWrap">
-      <img class="photo-img" id="mPhoto" alt="">
+      <img class="photo-img" id="mPhoto" referrerpolicy="no-referrer" alt="">
     </div>
     <div class="formats" id="formats">
       <button class="fmt-btn active" data-fmt="retro" onclick="selectFormat('retro')">📼 90-е</button>
