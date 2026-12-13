@@ -102,11 +102,34 @@
       object-fit: contain;
       border-radius: 14px;
       border: 1px solid #2c2c35;
+      transition: opacity 0.15s ease;
     }
     @media (min-width: 600px) {
       .photo-img {
         max-height: 290px;
       }
+    }
+    .sheet.photo-loading .photo-wrap {
+      display: flex;
+      justify-content: center;
+    }
+    .sheet.photo-loading .photo-img {
+      width: 100%;
+      max-width: 320px;
+      aspect-ratio: 4 / 3;
+      background: linear-gradient(90deg, #1d1d24 25%, #2a2a34 50%, #1d1d24 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s infinite;
+      opacity: 0.7;
+    }
+    @media (min-width: 600px) {
+      .sheet.photo-loading .photo-img {
+        max-width: 386px;
+      }
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
     }
 
     .formats {
@@ -187,7 +210,7 @@
 
 <script>
   const API_URL = 'https://script.google.com/macros/s/AKfycbx2QzS5B7XZmx49zkJu9CyhiFMkeK3g_d3MuLalyCoUJ2lS6bsKbGFVkQBYqu-XA6Gl/exec';
-  const CACHE_KEY = 'evg_toasts_cache_v3';
+  const CACHE_KEY = 'evg_toasts_cache_v4';
 
   const CATEGORY_COLORS = {
     'ЯГОДНЫЕ': '#ff5c8a',
@@ -202,6 +225,12 @@
   let currentItem = null;
   let currentFmt = 'retro';
   let currentIdx = 0;
+
+  // Статус предзагрузки фото: 'loading' | 'ok' | 'err'
+  const photoStatus = new Map();
+  let preloadQueue = [];
+  let activePreloads = 0;
+  const MAX_PRELOAD_CONCURRENCY = 5;
 
   function escapeHtml(str) {
     return String(str || '')
@@ -222,12 +251,59 @@
     return em ? `${em} ${upper} ${em}` : upper;
   }
 
+  function startPreloadWorker() {
+    while (activePreloads < MAX_PRELOAD_CONCURRENCY && preloadQueue.length) {
+      const url = preloadQueue.shift();
+      if (!url || photoStatus.has(url)) continue;
+      photoStatus.set(url, 'loading');
+      activePreloads++;
+      const preImg = new Image();
+      preImg.referrerPolicy = 'no-referrer';
+      preImg.decoding = 'async';
+      preImg.onload = () => {
+        photoStatus.set(url, 'ok');
+        activePreloads--;
+        startPreloadWorker();
+      };
+      preImg.onerror = () => {
+        photoStatus.set(url, 'err');
+        activePreloads--;
+        startPreloadWorker();
+      };
+      preImg.src = url;
+    }
+  }
+
+  function preloadPhotos(items) {
+    (items || []).forEach((item) => {
+      const url = String(item && item.photo || '').trim();
+      if (url && !photoStatus.has(url) && !preloadQueue.includes(url)) {
+        preloadQueue.push(url);
+      }
+    });
+    startPreloadWorker();
+  }
+
+  function preloadOne(idx) {
+    const item = allItems[idx];
+    const url = String(item && item.photo || '').trim();
+    if (!url || photoStatus.has(url)) return;
+    photoStatus.set(url, 'loading');
+    const preImg = new Image();
+    preImg.referrerPolicy = 'no-referrer';
+    preImg.decoding = 'async';
+    preImg.onload = () => photoStatus.set(url, 'ok');
+    preImg.onerror = () => photoStatus.set(url, 'err');
+    preImg.src = url;
+  }
+
   async function loadData() {
     const cached = localStorage.getItem(CACHE_KEY);
     if (cached) {
       try {
         allItems = JSON.parse(cached);
         renderGrid();
+        preloadPhotos(allItems);
       } catch (e) {}
     }
     try {
@@ -237,6 +313,18 @@
         allItems = data.items;
         localStorage.setItem(CACHE_KEY, JSON.stringify(allItems));
         renderGrid();
+        preloadPhotos(allItems);
+
+        if (document.getElementById('modal').classList.contains('open') && currentItem) {
+          const freshItem = allItems.find(i => i.name === currentItem.name);
+          if (freshItem) {
+            currentItem = freshItem;
+            document.getElementById('sheet').style.setProperty('--cat-color', getCategoryColor(currentItem.category));
+            document.getElementById('mTitle').textContent = formatTitle(currentItem);
+            applyPhoto(currentItem.photo, currentItem.name);
+            syncLegendUI(currentItem);
+          }
+        }
       }
     } catch (e) {
       if (!allItems.length) {
@@ -254,7 +342,7 @@
     document.getElementById('grid').innerHTML = filtered.map(({ item, idx }) => {
       const color = getCategoryColor(item.category);
       return `
-        <button class="item-btn" style="--cat-color: ${color};" onclick="openItem(${idx})">
+        <button class="item-btn" style="--cat-color: ${color};" onpointerdown="preloadOne(${idx})" onclick="openItem(${idx})">
           <div class="item-name">${escapeHtml(formatTitle(item))}</div>
         </button>
       `;
@@ -268,32 +356,64 @@
     btnLegend.classList.toggle('active', open);
   }
 
+  function syncLegendUI(item) {
+    const legend = (item.legend || '').trim();
+    const btnLegend = document.getElementById('btnLegend');
+    const actions = document.getElementById('actions');
+    const legendBox = document.getElementById('legendBox');
+
+    legendBox.textContent = legend;
+    if (legend) {
+      btnLegend.style.display = '';
+      actions.classList.remove('single');
+    } else {
+      btnLegend.style.display = 'none';
+      actions.classList.add('single');
+      setLegendMode(false);
+    }
+  }
+
   function applyPhoto(photoUrl, title) {
     const sheet = document.getElementById('sheet');
     const img = document.getElementById('mPhoto');
     const url = String(photoUrl || '').trim();
 
     // По умолчанию скрыто — при отсутствии фото или ошибке загрузки сохраняется прежний компактный формат
-    sheet.classList.remove('has-photo');
+    sheet.classList.remove('has-photo', 'photo-loading');
     img.onload = null;
     img.onerror = null;
     img.removeAttribute('src');
     img.alt = '';
 
-    if (!url) return;
+    if (!url || photoStatus.get(url) === 'err') return;
 
+    if (photoStatus.get(url) === 'ok') {
+      img.alt = title;
+      img.src = url;
+      sheet.classList.add('has-photo');
+      return;
+    }
+
+    sheet.classList.add('has-photo', 'photo-loading');
     img.onload = () => {
+      photoStatus.set(url, 'ok');
       if (currentItem && String(currentItem.photo || '').trim() === url) {
+        sheet.classList.remove('photo-loading');
         sheet.classList.add('has-photo');
       }
     };
     img.onerror = () => {
-      sheet.classList.remove('has-photo');
-      img.removeAttribute('src');
+      photoStatus.set(url, 'err');
+      if (currentItem && String(currentItem.photo || '').trim() === url) {
+        sheet.classList.remove('has-photo', 'photo-loading');
+        img.removeAttribute('src');
+      }
     };
     img.alt = title;
     img.src = url;
     if (img.complete && img.naturalWidth > 0) {
+      photoStatus.set(url, 'ok');
+      sheet.classList.remove('photo-loading');
       sheet.classList.add('has-photo');
     }
   }
@@ -308,22 +428,8 @@
     document.getElementById('mTitle').textContent = title;
 
     applyPhoto(currentItem.photo, currentItem.name);
-
-    const legend = (currentItem.legend || '').trim();
-    const btnLegend = document.getElementById('btnLegend');
-    const actions = document.getElementById('actions');
-    const legendBox = document.getElementById('legendBox');
-
-    legendBox.textContent = legend;
     setLegendMode(false);
-
-    if (legend) {
-      btnLegend.style.display = '';
-      actions.classList.remove('single');
-    } else {
-      btnLegend.style.display = 'none';
-      actions.classList.add('single');
-    }
+    syncLegendUI(currentItem);
 
     selectFormat('retro');
     document.getElementById('modal').classList.add('open');
@@ -357,6 +463,7 @@
 
   function closeModal() {
     setLegendMode(false);
+    document.getElementById('sheet').classList.remove('photo-loading');
     document.getElementById('modal').classList.remove('open');
   }
 
