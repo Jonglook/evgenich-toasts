@@ -137,7 +137,8 @@
     }
     .fmt-btn {
       padding: 12px 8px; border-radius: 12px; border: 1px solid #32323c;
-      background: #23232a; color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer;
+      background: #23232a; color: var(--text); font-size: 13.5px; font-weight: 600;
+      cursor: pointer; white-space: nowrap;
     }
     .fmt-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
     .toast-box {
@@ -196,7 +197,7 @@
     <div class="formats" id="formats">
       <button class="fmt-btn active" data-fmt="retro" onclick="selectFormat('retro')">📼 90-е</button>
       <button class="fmt-btn" data-fmt="bold" onclick="selectFormat('bold')">🔥 Дерзкий</button>
-      <button class="fmt-btn" data-fmt="adult" onclick="selectFormat('adult')">🔞 18+</button>
+      <button class="fmt-btn" data-fmt="intelligent" onclick="selectFormat('intelligent')">🎩 Интеллигентный</button>
       <button class="fmt-btn" data-fmt="karaoke" onclick="selectFormat('karaoke')">🎤 Караоке</button>
     </div>
     <div class="toast-box" id="toastText"></div>
@@ -210,7 +211,7 @@
 
 <script>
   const API_URL = 'https://script.google.com/macros/s/AKfycbx2QzS5B7XZmx49zkJu9CyhiFMkeK3g_d3MuLalyCoUJ2lS6bsKbGFVkQBYqu-XA6Gl/exec';
-  const CACHE_KEY = 'evg_toasts_cache_v4';
+  const CACHE_KEY = 'evg_toasts_cache_v5';
 
   const CATEGORY_COLORS = {
     'ЯГОДНЫЕ': '#ff5c8a',
